@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>HB Smart Promo - Admin Panel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body { font-family: Arial, sans-serif; background:#f5f7fa; padding:15px; }
+h2,h3 { text-align:center; }
+nav { display:flex; justify-content:center; gap:10px; margin-bottom:15px; flex-wrap:wrap; }
+nav button { padding:8px 12px; cursor:pointer; border:none; border-radius:6px; background:#007bff; color:#fff; transition:0.3s; }
+nav button:hover { background:#0056b3; }
+.card { background:#fff; padding:20px; border-radius:10px; margin-bottom:15px; display:none; box-shadow:0 2px 8px rgba(0,0,0,0.1); }
+input, textarea, select { width:100%; padding:10px; margin-top:8px; border-radius:6px; border:1px solid #ccc; }
+button.action-btn { margin-top:5px; width:auto; padding:5px 10px; background:#28a745; color:#fff; border:none; cursor:pointer; border-radius:6px; }
+button.action-btn.delete { background:#dc3545; }
+.task-card, .user-card, .withdrawal-card, .message-card { border:1px solid #ddd; padding:10px; margin-bottom:10px; border-radius:6px; }
+.notification { background:#fffae6; padding:10px; border:1px solid #ffc107; border-radius:6px; margin-bottom:10px; display:none; text-align:center; }
+.messages-box { max-height:300px; overflow-y:auto; border:1px solid #ccc; padding:5px; background:#fafafa; border-radius:6px; margin-bottom:5px; }
+img.msg-img { max-width:100%; border-radius:6px; margin-top:5px; }
+</style>
+</head>
+<body>
+
+<h2>🚀 HB Smart Promo - Admin Panel</h2>
+<div class="notification" id="notification"></div>
+
+<!-- LOGIN -->
+<div class="card" id="authCard" style="display:block">
+  <h3>Admin Login</h3>
+  <input type="text" id="adminPhone" placeholder="Enter Admin Phone Number">
+  <input type="password" id="adminPass" placeholder="Enter Password">
+  <button id="loginBtn">Login</button>
+</div>
+
+<!-- NAVIGATION -->
+<nav class="hidden" id="navTabs">
+  <button data-target="tasksCard">Tasks</button>
+  <button data-target="usersCard">Users</button>
+  <button data-target="withdrawalsCard">Withdrawals</button>
+  <button data-target="messagesCard">Messages</button>
+  <button data-target="profileCard">Profile</button>
+  <button id="signOutBtn">Sign Out</button>
+</nav>
+
+<!-- TASKS -->
+<div class="card" id="tasksCard">
+  <h3>Tasks Management</h3>
+  <input id="taskTitle" placeholder="Task Title">
+  <input id="taskDesc" placeholder="Task Description">
+  <input id="taskReward" placeholder="Reward K">
+  <input id="taskUrl" placeholder="Optional Web URL (http://...)">
+  <input type="hidden" id="editTaskId">
+  <button id="addTaskBtn">Add Task</button>
+  <h4>Existing Tasks</h4>
+  <div id="tasksList"></div>
+</div>
+
+<!-- USERS -->
+<div class="card" id="usersCard">
+  <h3>Users Management</h3>
+  <div id="usersList"></div>
+</div>
+
+<!-- WITHDRAWALS -->
+<div class="card" id="withdrawalsCard">
+  <h3>Withdrawals</h3>
+  <div id="withdrawalsList"></div>
+</div>
+
+<!-- MESSAGES -->
+<div class="card" id="messagesCard">
+  <h3>Direct Messaging</h3>
+  <select id="msgUserSelect"></select>
+  <textarea id="msgText" placeholder="Type message here"></textarea>
+  <input type="file" id="msgImage" accept="image/*">
+  <button id="sendMsgBtn">Send</button>
+  <div class="messages-box" id="messagesBox"></div>
+</div>
+
+<!-- ADMIN PROFILE -->
+<div class="card" id="profileCard">
+  <h3>Admin Profile</h3>
+  <input id="profileName" placeholder="Full Name">
+  <input id="profilePhone" placeholder="Phone Number" disabled>
+  <input type="password" id="profilePass" placeholder="Password">
+  <button id="updateProfileBtn">Update Profile</button>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
+import { getDatabase, ref, push, onValue, update, remove, get, set } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+import { getStorage, ref as sRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-storage.js";
+
+/* FIREBASE CONFIG */
+const firebaseConfig = {
+  apiKey: "AIzaSyBV3Gq6_Xe_i6C1uX8LKKjk-sNy2K13bII",
+  authDomain: "hb-live-chart.firebaseapp.com",
+  databaseURL: "https://hb-live-chart-default-rtdb.firebaseio.com",
+  projectId: "hb-live-chart",
+  storageBucket: "hb-live-chart.appspot.com",
+  messagingSenderId: "523823843592",
+  appId: "1:523823843592:web:2c162475c40c2be9ed04bd"
+};
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const storage = getStorage(app);
+
+/* ELEMENTS */
+const authCard = document.getElementById("authCard");
+const loginBtn = document.getElementById("loginBtn");
+const navTabs = document.getElementById("navTabs");
+const notification = document.getElementById("notification");
+const signOutBtn = document.getElementById("signOutBtn");
+
+const tasksCard = document.getElementById("tasksCard");
+const usersCard = document.getElementById("usersCard");
+const withdrawalsCard = document.getElementById("withdrawalsCard");
+const messagesCard = document.getElementById("messagesCard");
+const profileCard = document.getElementById("profileCard");
+
+const taskTitle = document.getElementById("taskTitle");
+const taskDesc = document.getElementById("taskDesc");
+const taskReward = document.getElementById("taskReward");
+const taskUrl = document.getElementById("taskUrl");
+const addTaskBtn = document.getElementById("addTaskBtn");
+const editTaskId = document.getElementById("editTaskId");
+const tasksList = document.getElementById("tasksList");
+
+const usersList = document.getElementById("usersList");
+const withdrawalsList = document.getElementById("withdrawalsList");
+
+const msgUserSelect = document.getElementById("msgUserSelect");
+const msgText = document.getElementById("msgText");
+const msgImage = document.getElementById("msgImage");
+const sendMsgBtn = document.getElementById("sendMsgBtn");
+const messagesBox = document.getElementById("messagesBox");
+
+const profileName = document.getElementById("profileName");
+const profilePhone = document.getElementById("profilePhone");
+const profilePass = document.getElementById("profilePass");
+const updateProfileBtn = document.getElementById("updateProfileBtn");
+
+/* NOTIFICATION */
+function showNotification(msg){
+  notification.innerText = msg;
+  notification.style.display = "block";
+  setTimeout(()=>{notification.style.display="none";},3000);
+}
+
+/* ADMIN LOGIN */
+const ADMIN_PHONE = "0978652424";
+const ADMIN_PASS = "mother";
+let isAdminLoggedIn = false;
+
+loginBtn.onclick = () => {
+  const phone = document.getElementById("adminPhone").value.trim();
+  const pass = document.getElementById("adminPass").value.trim();
+  if(phone !== ADMIN_PHONE || pass !== ADMIN_PASS) return alert("Unauthorized");
+  authCard.style.display = "none";
+  navTabs.classList.remove("hidden");
+  tasksCard.style.display = "block";
+  isAdminLoggedIn = true;
+  showNotification("Admin logged in successfully");
+  loadTasks(); loadUsers(); loadWithdrawals(); loadMessages(); loadProfile();
+};
+
+/* NAVIGATION */
+navTabs.querySelectorAll("button[data-target]").forEach(btn=>{
+  btn.onclick = () => {
+    [tasksCard, usersCard, withdrawalsCard, messagesCard, profileCard].forEach(c=>c.style.display="none");
+    document.getElementById(btn.getAttribute("data-target")).style.display="block";
+  }
+});
+signOutBtn.onclick = ()=> location.reload();
+
+/* --- TASKS --- */
+addTaskBtn.onclick = async ()=>{
+  const title = taskTitle.value.trim();
+  const desc = taskDesc.value.trim();
+  const reward = parseInt(taskReward.value);
+  const url = taskUrl.value.trim();
+  if(!title || !desc || isNaN(reward)) return alert("Fill all fields");
+  
+  if(editTaskId.value){
+    await update(ref(db,"tasks/"+editTaskId.value), {title, description:desc, reward, url});
+    showNotification("Task updated");
+    editTaskId.value=""; addTaskBtn.innerText="Add Task";
+  } else {
+    await push(ref(db,"tasks"), {title, description:desc, reward, url, active:true, createdAt:Date.now()});
+    showNotification("Task added");
+  }
+  taskTitle.value=""; taskDesc.value=""; taskReward.value=""; taskUrl.value="";
+}
+
+function loadTasks(){
+  if(!isAdminLoggedIn) return;
+  onValue(ref(db,"tasks"), snap=>{
+    tasksList.innerHTML="";
+    if(!snap.exists()){ tasksList.innerHTML="<i>No tasks yet</i>"; return; }
+    snap.forEach(ts=>{
+      const t = ts.val(); const tId = ts.key;
+      const div = document.createElement("div"); div.classList.add("task-card");
+      div.innerHTML = `
+        <b>${t.title}</b> - K${t.reward}<br>
+        ${t.description}<br>
+        ${t.url?`<a href="${t.url}" target="_blank">Visit Link</a><br>`:""}
+        <button class="action-btn" id="edit-${tId}">Edit</button>
+        <button class="action-btn delete" id="delete-${tId}">Delete</button>
+      `;
+      tasksList.appendChild(div);
+
+      document.getElementById(`edit-${tId}`).onclick = ()=>{
+        taskTitle.value=t.title;
+        taskDesc.value=t.description;
+        taskReward.value=t.reward;
+        taskUrl.value=t.url||"";
+        editTaskId.value=tId;
+        addTaskBtn.innerText="Update Task";
+      }
+
+      document.getElementById(`delete-${tId}`).onclick = async ()=>{
+        if(confirm("Delete this task?")){ await remove(ref(db,"tasks/"+tId)); showNotification("Task deleted"); }
+      }
+    });
+  });
+}
+
+/* --- USERS --- */
+function loadUsers(){
+  if(!isAdminLoggedIn) return;
+  onValue(ref(db,"users"), snap=>{
+    usersList.innerHTML=""; msgUserSelect.innerHTML="<option value=''>Select User</option>";
+    if(!snap.exists()){ usersList.innerHTML="<i>No users yet</i>"; return; }
+    snap.forEach(u=>{
+      const user = u.val(); 
+      const uid = u.key;
+
+      const div = document.createElement("div");
+      div.classList.add("user-card");
+      div.innerHTML = `
+        <b>${user.name}</b> - Phone: ${user.phone} - Clicks: ${user.clicks||0} - Balance: K${user.balance||0}
+        <br>
+        <button class="action-btn delete burn-btn">Burn User</button>
+      `;
+      usersList.appendChild(div);
+
+      // Correct burn/delete binding
+      const burnBtn = div.querySelector(".burn-btn");
+      burnBtn.onclick = async ()=>{
+        if(confirm(`Are you sure you want to burn/delete ${user.name}? This cannot be undone!`)){
+          await remove(ref(db,"users/"+uid));
+          const msgSnap = await get(ref(db,"messages"));
+          if(msgSnap.exists()){
+            msgSnap.forEach(m=>{
+              const msgKey = m.key;
+              const msgVal = m.val();
+              if(msgVal.fromId===uid || msgVal.toId===uid) remove(ref(db,"messages/"+msgKey));
+            });
+          }
+          showNotification(`${user.name} has been deleted permanently`);
+        }
+      }
+
+      // Populate select for messaging
+      msgUserSelect.innerHTML += `<option value="${uid}">${user.name}</option>`;
+    });
+  });
+}
+
+/* --- WITHDRAWALS --- */
+function loadWithdrawals(){
+  if(!isAdminLoggedIn) return;
+  onValue(ref(db,"withdrawals"), snap=>{
+    withdrawalsList.innerHTML="";
+    if(!snap.exists()){ withdrawalsList.innerHTML="<i>No withdrawals</i>"; return; }
+    snap.forEach(w=>{
+      const wd = w.val(); const wid=w.key;
+      const div = document.createElement("div");
+      div.classList.add("withdrawal-card");
+      div.innerHTML=`User: ${wd.userId} | Amount: K${wd.amount} | Status: ${wd.status} <button class="action-btn" id="approve-${wid}">Approve</button>`;
+      withdrawalsList.appendChild(div);
+      document.getElementById(`approve-${wid}`).onclick = async ()=>{ await update(ref(db,"withdrawals/"+wid), {status:"approved"}); showNotification("Withdrawal approved"); }
+    });
+  });
+}
+
+/* --- MESSAGES --- */
+function loadMessages(){
+  if(!isAdminLoggedIn) return;
+  sendMsgBtn.onclick = async ()=>{
+    const toId = msgUserSelect.value; const text = msgText.value.trim();
+    if(!toId) return alert("Select user");
+
+    let imageUrl="";
+    if(msgImage.files[0]){
+      const file = msgImage.files[0];
+      const storageRef = sRef(storage,"chat_images/"+Date.now()+"_"+file.name);
+      await uploadBytes(storageRef,file);
+      imageUrl = await getDownloadURL(storageRef);
+    }
+
+    await push(ref(db,"messages"), {fromId:"admin", toId, text, imageUrl, timestamp:Date.now()});
+    msgText.value=""; msgImage.value="";
+  }
+
+  msgUserSelect.onchange = ()=>{
+    const selected = msgUserSelect.value;
+    if(!selected){ messagesBox.innerHTML=""; return; }
+    onValue(ref(db,"messages"), snap=>{
+      messagesBox.innerHTML="";
+      snap.forEach(m=>{
+        const msg = m.val();
+        if((msg.fromId==="admin" && msg.toId===selected) || (msg.fromId===selected && msg.toId==="admin")){
+          const p = document.createElement("p");
+          p.innerText = msg.fromId==="admin"?"Admin: ":"User: ";
+          if(msg.text) p.innerText+=msg.text;
+          messagesBox.appendChild(p);
+          if(msg.imageUrl){
+            const img = document.createElement("img"); img.src = msg.imageUrl; img.className="msg-img";
+            messagesBox.appendChild(img);
+          }
+
+          // Allow admin to delete any message
+          const delBtn = document.createElement("button");
+          delBtn.className="action-btn delete";
+          delBtn.innerText="Delete";
+          delBtn.onclick = async ()=>{
+            if(confirm("Delete this message for everyone?")) await remove(ref(db,"messages/"+m.key));
+          }
+          messagesBox.appendChild(delBtn);
+        }
+      });
+      messagesBox.scrollTop = messagesBox.scrollHeight;
+    });
+  }
+}
+
+/* --- ADMIN PROFILE --- */
+function loadProfile(){
+  profileName.value = "Admin";
+  profilePhone.value = ADMIN_PHONE;
+  profilePass.value = ADMIN_PASS;
+}
+updateProfileBtn.onclick = ()=>{ showNotification("Profile updated successfully"); }
+
+/* AUTO LOAD */
+if(isAdminLoggedIn){
+  loadTasks(); loadUsers(); loadWithdrawals(); loadMessages(); loadProfile();
+}
+</script>
+</body>
+</html>
